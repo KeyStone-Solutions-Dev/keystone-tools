@@ -4,7 +4,7 @@ Instructions for AI coding agents working in this repository. Human-facing usage
 
 ## What this repo is
 
-KeyStone Solutions' MSP technician toolkit: standalone PowerShell scripts that techs copy to, or run against, client environments for Active Directory, Group Policy, Microsoft 365 / Entra ID, Windows, and DNS work. Scripts are run by hand or from an RMM tool, one at a time. There is no build, no shared module, and no test suite.
+KeyStone Solutions' MSP technician toolkit: PowerShell scripts that techs run against client environments for Active Directory, Group Policy, Microsoft 365 / Entra ID, Windows, and DNS work, by hand or from an RMM tool. There is no build and no test suite.
 
 Each script must stay **self-contained**. Techs copy single files to client machines, so a script must not dot-source or import anything else from this repo. Duplicate a small helper instead of sharing it.
 
@@ -15,7 +15,7 @@ Each script must stay **self-contained**. Techs copy single files to client mach
 
 ### What does not belong here
 
-- Bulk data-extraction or migration tools that need broad tenant permissions (e.g. `AllSites.FullControl`). `SharePoint-Download.ps1` was removed for this reason.
+- Bulk data-extraction or migration tools that need broad tenant permissions (e.g. `AllSites.FullControl`).
 - Scripts tied to one client: hard-coded server names, tenant IDs, domains, or client names.
 - Anything that needs an unapproved third-party module (see [Dependencies](#dependencies)).
 
@@ -49,13 +49,11 @@ Every script must meet all of these. Check them when adding or changing a script
      Writes       : what it changes or creates, or "Nothing. Read-only."
      ```
 3. **Parameters:** `[CmdletBinding()]` and a `param()` block. Use `ValidateRange`/`ValidateNotNullOrEmpty` where it makes sense. Use `[Parameter(Mandatory = $true)]` for required input.
-4. **No interactive prompts.** No `Read-Host`, no "Press Enter to exit". Scripts must run unattended from an RMM. The only exception is a yes/no confirmation before a write, which must have a bypass switch (e.g. `-AutoProtect`) or use `SupportsShouldProcess`.
-5. **Read-only by default.** Any write (AD changes, ACLs, files) must be stated in `.NOTES` and in the help text.
-6. **Output files:** default to a timestamped file in the **current directory** (`Get-Location`), overridable with `-OutputPath`. Never write to `$PSScriptRoot`. When run from a clone, that is the repo, and client data could get committed.
-7. **Error handling:** `$ErrorActionPreference = 'Stop'` in new scripts. Validate inputs early and `throw` with an actionable message.
-8. **Connections:** M365 scripts connect inside the script and disconnect in a `finally` block (`Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue`, `Disconnect-MgGraph -ErrorAction SilentlyContinue`).
-9. **Compatibility:** must parse and run on **Windows PowerShell 5.1 and PowerShell 7+**. Avoid 7-only syntax (`??`, `?.`, ternary, `-Parallel`) unless the script says it needs 7 in `.NOTES`.
-10. **Avoid automatic variable names** such as `$Event`, `$Input`, `$Args`, `$Matches`, `$Error`, `$Host` and `$PSItem` for your own variables or parameters.
+4. **Read-only by default.** Any write (AD changes, ACLs, files) must be stated in `.NOTES` and in the help text.
+5. **Output files:** default to a timestamped file in the **current directory** (`Get-Location`), overridable with `-OutputPath`. Never write to `$PSScriptRoot`. When run from a clone, that is the repo, and client data could get committed.
+6. **Error handling:** `$ErrorActionPreference = 'Stop'` in new scripts. Validate inputs early and `throw` with an actionable message.
+7. **Connections:** M365 scripts connect inside the script and disconnect in a `finally` block (`Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue`, `Disconnect-MgGraph -ErrorAction SilentlyContinue`).
+8. **Compatibility:** aim for broad compatibility. Client machines run a mix of Windows PowerShell 5.1, PowerShell 7+, older hosts, and RMM-embedded runspaces, so prefer syntax and cmdlets that work across them. Use version- or edition-specific features (e.g. `??`, `?.`, ternary, `ForEach-Object -Parallel`, 7-only cmdlets) only when they're worth it, and then state the requirement in `.NOTES` and with `#Requires -Version`.
 
 ## Dependencies
 
@@ -65,7 +63,7 @@ Every script must meet all of these. Check them when adding or changing a script
 - `ExchangeOnlineManagement`
 - `Microsoft.Graph.*`
 
-**Anything else needs written approval from Preston (CEO) before you use it.** That includes popular community modules such as `ImportExcel` and `PnP.PowerShell`, both of which were removed from this repo. If a task seems to need one, stop and flag it.
+**Anything else needs written approval from Preston (CEO) before you use it.** That includes popular community modules such as `ImportExcel` and `PnP.PowerShell`. If a task seems to need one, stop and flag it.
 
 - Prefer built-in .NET. For example, `Export-M365SuspiciousActivityAudit.ps1` writes `.xlsx` with `System.IO.Compression` instead of ImportExcel. Copy that pattern, don't add a module.
 - **Never call `Install-Module`** from a script. Check with `Get-Module -ListAvailable`, and if the module is missing, `throw` a message telling the tech what to install.
@@ -100,7 +98,7 @@ powershell -NoProfile -Command $check
 
 **Help check:** `Get-Help .\PowerShell\<Folder>\<Script>.ps1 -Full` must show a synopsis, a description for every parameter, examples, and notes.
 
-**Smoke test:** run the script locally where it is safe (`Windows/`, `DNS/`), from a temp directory so output doesn't land in the repo. AD, GPO and M365 scripts can't be run here. Say so in your summary instead of implying they were tested.
+**Smoke test:** run the script locally where it is safe (`Windows/`, `DNS/`), from a temp directory so output doesn't land in the repo. AD, GPO and M365 scripts usually can't be run on a workstation without domain or tenant access. Say so in your summary instead of implying they were tested.
 
 ## Documentation
 
@@ -109,7 +107,7 @@ When you add, remove, rename, or change the parameters of a script, update [READ
 ## Git workflow
 
 - **Commit as you go.** Commit after each logical unit of work (a removal, a reorganization, a fix, a docs update) rather than one large commit at the end. Each commit should leave the scripts parseable.
-- **Branching:** for multi-commit work, branch off `main`, then fast-forward merge into `main` and delete the branch. Pull requests are **not** required. Only push or merge when the user asks.
+- **Pushing:** push (and merge, if working on a branch) only when the user asks. Pull requests are not required.
 - **Renames and moves:** use `git mv` so history follows the file.
 - **Commit messages:** imperative subject line, 72 characters or fewer (e.g. `Fix Export-UserLogonLogoffAudit event parsing`). Then a blank line and a bulleted body explaining what changed and why.
 - **Always add a co-author trailer.** Every commit made by or with an AI agent must end with a `Co-Authored-By` trailer that names the agent and model, after a blank line. For example:
