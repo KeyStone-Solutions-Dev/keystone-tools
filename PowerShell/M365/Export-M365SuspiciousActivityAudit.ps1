@@ -1,49 +1,76 @@
 <#
-M365 Mailbox + Sign-in Audit Export (30 days) -> Excel (multi-tab)
+.SYNOPSIS
+Exports mailbox and sign-in audit data for a set of users to a multi-tab Excel workbook.
 
-Required parameter:
-  -UsersCsv "user1@contoso.com,user2@contoso.com"
+.DESCRIPTION
+Collects evidence for suspected account compromise (BEC) investigations:
+  - Entra ID sign-ins (all, outside the US, failures) via Microsoft Graph
+  - Mailbox forwarding, inbox rules, and delegated permissions via Exchange Online
+  - Unified audit log entries for the users
+  - Outbound message trace for the last 10 days
 
-Optional parameters:
-  -DaysBack 30
-  -ClientName "ClientName"
+Results are written to a single .xlsx workbook with one worksheet per data set. The workbook
+is built with a small built-in writer (System.IO.Compression), so no third-party Excel module
+is required.
 
-Example:
-  .\Export-M365SuspiciousActivityAudit.ps1 -UsersCsv "user1@contoso.com,user2@contoso.com" -DaysBack 14 -ClientName "Contoso"
+Read-only against Microsoft 365. The only write operation is the local workbook.
 
-Outputs:
-  .\ClientName_Audit_yyyyMMdd_HHmm.xlsx
+.PARAMETER UsersCsv
+One or more user principal names. Accepts a comma-delimited string or an array.
+
+.PARAMETER DaysBack
+Number of days of sign-in and unified audit log data to collect (1-365). Defaults to 30.
+Message trace is always limited to the last 10 days.
+
+.PARAMETER ClientName
+Prefix for the output file name. Defaults to "Audit".
+
+.PARAMETER OutputPath
+Path of the .xlsx file to create. Defaults to <ClientName>_Audit_<yyyyMMdd_HHmm>.xlsx in the
+current directory.
+
+.EXAMPLE
+.\Export-M365SuspiciousActivityAudit.ps1 -UsersCsv "user1@contoso.com,user2@contoso.com"
+
+.EXAMPLE
+.\Export-M365SuspiciousActivityAudit.ps1 -UsersCsv user1@contoso.com -DaysBack 14 -ClientName Contoso
+
+.NOTES
+Requirements : ExchangeOnlineManagement and Microsoft.Graph.Authentication modules.
+               Graph scopes AuditLog.Read.All and Directory.Read.All (admin consent).
+               Exchange role with View-Only Audit Logs / Message Tracking.
+Writes       : .xlsx workbook at -OutputPath.
 #>
-
+[CmdletBinding()]
 param(
-  [string]$UsersCsv,
-  [ValidateRange(1,365)]
+  [Parameter(Mandatory = $true)]
+  [string[]]$UsersCsv,
+
+  [ValidateRange(1, 365)]
   [int]$DaysBack = 30,
-  [string]$ClientName = "Audit"
+
+  [ValidateNotNullOrEmpty()]
+  [string]$ClientName = "Audit",
+
+  [string]$OutputPath
 )
+
+$ErrorActionPreference = 'Stop'
 
 # -----------------------------
 # CONFIG
 # -----------------------------
-$Users = if ([string]::IsNullOrWhiteSpace($UsersCsv)) {
-  @()
-} else {
-  $UsersCsv.Split(",") | ForEach-Object { $_.Trim() } | Where-Object { $_ }
-}
+$Users = @($UsersCsv | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
-if (-not $Users -or $Users.Count -eq 0) {
-  Write-Host "No users were provided." -ForegroundColor Yellow
-  Write-Host "Provide a comma-delimited list with -UsersCsv." -ForegroundColor Yellow
-  Write-Host "Optional: -DaysBack <1-365> (default is 30)." -ForegroundColor Yellow
-  Write-Host "Example: .\Export-M365SuspiciousActivityAudit.ps1 -UsersCsv `"user1@contoso.com,user2@contoso.com`" -DaysBack 14" -ForegroundColor Yellow
-  exit 1
+if ($Users.Count -eq 0) {
+  throw "No users were provided. Pass one or more UPNs with -UsersCsv."
 }
 
 $StartUtc = (Get-Date).AddDays(-$DaysBack).ToUniversalTime()
 $EndUtc   = (Get-Date).ToUniversalTime()
 
 $Timestamp = (Get-Date).ToString("yyyyMMdd_HHmm")
-$OutXlsx   = Join-Path $PWD "${ClientName}_Audit_$Timestamp.xlsx"
+$OutXlsx   = if ($OutputPath) { $OutputPath } else { Join-Path $PWD "${ClientName}_Audit_$Timestamp.xlsx" }
 
 # For location filtering - Graph returns countryOrRegion often as "US"
 $USCountryCodes = @("US", "USA", "United States", "UnitedStates")
@@ -51,22 +78,182 @@ $USCountryCodes = @("US", "USA", "United States", "UnitedStates")
 # -----------------------------
 # MODULES
 # -----------------------------
-function Install-RequiredModule {
+function Import-RequiredModule {
   param([Parameter(Mandatory)][string]$Name)
   if (-not (Get-Module -ListAvailable -Name $Name)) {
-    Write-Host "Installing module $Name (CurrentUser)..." -ForegroundColor Yellow
-    Install-Module $Name -Scope CurrentUser -Force
+    throw "The $Name module is required. Install it with: Install-Module $Name -Scope CurrentUser"
   }
   Import-Module $Name -ErrorAction Stop
 }
 
-Install-RequiredModule ImportExcel
-Install-RequiredModule ExchangeOnlineManagement
-Install-RequiredModule Microsoft.Graph.Authentication
+Import-RequiredModule ExchangeOnlineManagement
+Import-RequiredModule Microsoft.Graph.Authentication
+
+# -----------------------------
+# XLSX WRITER (no third-party module)
+# -----------------------------
+function ConvertTo-XlsxCellText {
+  param([AllowNull()][object]$Value)
+
+  if ($null -eq $Value) { return '' }
+  $text = if ($Value -is [datetime]) { $Value.ToString('yyyy-MM-dd HH:mm:ss') } else { [string]$Value }
+
+  # Strip characters that are invalid in XML 1.0, then cap at Excel's 32,767-character cell limit.
+  $text = [regex]::Replace($text, '[\x00-\x08\x0B\x0C\x0E-\x1F]', '')
+  if ($text.Length -gt 32767) { $text = $text.Substring(0, 32750) + '...[truncated]' }
+
+  return [System.Security.SecurityElement]::Escape($text)
+}
+
+function Get-XlsxColumnName {
+  param([int]$Index)  # 1-based
+  $name = ''
+  while ($Index -gt 0) {
+    $mod = ($Index - 1) % 26
+    $name = [char](65 + $mod) + $name
+    $Index = [int][math]::Floor(($Index - $mod) / 26)
+  }
+  return $name
+}
+
+function Export-XlsxWorkbook {
+  <#
+    Writes an ordered dictionary of WorksheetName => rows to a .xlsx file.
+    All values are written as text. The header row is bold and frozen; column widths are
+    sized to content (capped at 80 characters).
+  #>
+  param(
+    [Parameter(Mandatory)][string]$Path,
+    [Parameter(Mandatory)][System.Collections.Specialized.OrderedDictionary]$Worksheets
+  )
+
+  Add-Type -AssemblyName System.IO.Compression
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+  $fullPath = [System.IO.Path]::GetFullPath($Path)
+  if (Test-Path -LiteralPath $fullPath) { Remove-Item -LiteralPath $fullPath -Force }
+
+  $utf8 = New-Object System.Text.UTF8Encoding($false)
+  $zip = [System.IO.Compression.ZipFile]::Open($fullPath, [System.IO.Compression.ZipArchiveMode]::Create)
+
+  try {
+    $writeEntry = {
+      param([string]$EntryName, [string]$Content)
+      $entry = $zip.CreateEntry($EntryName)
+      $writer = New-Object System.IO.StreamWriter($entry.Open(), $utf8)
+      try { $writer.Write($Content) } finally { $writer.Dispose() }
+    }
+
+    $sheetNames = @()
+    $sheetIndex = 0
+
+    foreach ($sheetKey in $Worksheets.Keys) {
+      $sheetIndex++
+      $sheetName = ([string]$sheetKey -replace '[\[\]\*\?/\\:]', '_')
+      if ($sheetName.Length -gt 31) { $sheetName = $sheetName.Substring(0, 31) }
+      $sheetNames += $sheetName
+
+      $rows = @($Worksheets[$sheetKey] | Where-Object { $null -ne $_ })
+      if ($rows.Count -eq 0) {
+        $rows = @([pscustomobject]@{ Status = 'No records found' })
+      }
+
+      $columns = @($rows[0].PSObject.Properties.Name)
+      $widths = @($columns | ForEach-Object { $_.Length })
+
+      $sb = New-Object System.Text.StringBuilder
+
+      # Header row
+      [void]$sb.Append('<row r="1">')
+      for ($c = 0; $c -lt $columns.Count; $c++) {
+        $ref = (Get-XlsxColumnName ($c + 1)) + '1'
+        [void]$sb.Append('<c r="' + $ref + '" t="inlineStr" s="1"><is><t xml:space="preserve">' + (ConvertTo-XlsxCellText $columns[$c]) + '</t></is></c>')
+      }
+      [void]$sb.Append('</row>')
+
+      # Data rows
+      $r = 1
+      foreach ($row in $rows) {
+        $r++
+        [void]$sb.Append('<row r="' + $r + '">')
+        for ($c = 0; $c -lt $columns.Count; $c++) {
+          $raw = $row.($columns[$c])
+          $plain = if ($null -eq $raw) { '' } elseif ($raw -is [datetime]) { $raw.ToString('yyyy-MM-dd HH:mm:ss') } else { [string]$raw }
+          if ($plain.Length -gt $widths[$c]) { $widths[$c] = $plain.Length }
+          if ($plain.Length -eq 0) { continue }
+          $ref = (Get-XlsxColumnName ($c + 1)) + $r
+          [void]$sb.Append('<c r="' + $ref + '" t="inlineStr"><is><t xml:space="preserve">' + (ConvertTo-XlsxCellText $raw) + '</t></is></c>')
+        }
+        [void]$sb.Append('</row>')
+      }
+
+      $cols = New-Object System.Text.StringBuilder
+      for ($c = 0; $c -lt $columns.Count; $c++) {
+        $w = [math]::Min([math]::Max($widths[$c] + 2, 8), 80)
+        [void]$cols.Append('<col min="' + ($c + 1) + '" max="' + ($c + 1) + '" width="' + $w + '" customWidth="1"/>')
+      }
+
+      $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+        '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+        '<cols>' + $cols.ToString() + '</cols>' +
+        '<sheetData>' + $sb.ToString() + '</sheetData>' +
+        '</worksheet>'
+
+      & $writeEntry "xl/worksheets/sheet$sheetIndex.xml" $sheetXml
+    }
+
+    $sheetEntries = ''
+    $sheetRels = ''
+    $sheetOverrides = ''
+    for ($i = 1; $i -le $sheetNames.Count; $i++) {
+      $sheetEntries   += '<sheet name="' + [System.Security.SecurityElement]::Escape($sheetNames[$i - 1]) + '" sheetId="' + $i + '" r:id="rId' + $i + '"/>'
+      $sheetRels      += '<Relationship Id="rId' + $i + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + $i + '.xml"/>'
+      $sheetOverrides += '<Override PartName="/xl/worksheets/sheet' + $i + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+    }
+    $stylesRelId = $sheetNames.Count + 1
+
+    & $writeEntry '[Content_Types].xml' ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      $sheetOverrides + '</Types>')
+
+    & $writeEntry '_rels/.rels' ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>')
+
+    & $writeEntry 'xl/workbook.xml' ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheets>' + $sheetEntries + '</sheets></workbook>')
+
+    & $writeEntry 'xl/_rels/workbook.xml.rels' ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + $sheetRels +
+      '<Relationship Id="rId' + $stylesRelId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      '</Relationships>')
+
+    & $writeEntry 'xl/styles.xml' ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
+      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+      '</styleSheet>')
+  }
+  finally {
+    $zip.Dispose()
+  }
+}
 
 # -----------------------------
 # CONNECT
 # -----------------------------
+try {
 Write-Host "Connecting to Exchange Online..." -ForegroundColor Cyan
 Connect-ExchangeOnline -ShowProgress:$true | Out-Null
 
@@ -318,24 +505,25 @@ $MessageTrace10 = foreach ($m in $Users) {
 # -----------------------------
 Write-Host "Writing Excel workbook: $OutXlsx" -ForegroundColor Green
 
-# Clear any existing file
-if (Test-Path $OutXlsx) { Remove-Item $OutXlsx -Force }
+$worksheets = [ordered]@{
+  SignIns_All         = $SignIns
+  SignIns_OutsideUS   = $SignInsOutsideUS
+  SignIns_Failures    = $SignInsFailures
+  Mailbox_Forwarding  = $MailboxForwarding
+  Mailbox_InboxRules  = $MailboxInboxRules
+  Mailbox_Permissions = $MailboxPermissions
+  UnifiedAuditLog     = $UnifiedAuditLog
+  MessageTrace_10Days = $MessageTrace10
+}
 
-$SignIns          | Export-Excel -Path $OutXlsx -WorksheetName "SignIns_All"        -AutoSize -FreezeTopRow -BoldTopRow
-$SignInsOutsideUS | Export-Excel -Path $OutXlsx -WorksheetName "SignIns_OutsideUS"  -AutoSize -FreezeTopRow -BoldTopRow
-$SignInsFailures  | Export-Excel -Path $OutXlsx -WorksheetName "SignIns_Failures"   -AutoSize -FreezeTopRow -BoldTopRow
-
-$MailboxForwarding | Export-Excel -Path $OutXlsx -WorksheetName "Mailbox_Forwarding" -AutoSize -FreezeTopRow -BoldTopRow
-$MailboxInboxRules | Export-Excel -Path $OutXlsx -WorksheetName "Mailbox_InboxRules" -AutoSize -FreezeTopRow -BoldTopRow
-$MailboxPermissions| Export-Excel -Path $OutXlsx -WorksheetName "Mailbox_Permissions" -AutoSize -FreezeTopRow -BoldTopRow
-
-$UnifiedAuditLog   | Export-Excel -Path $OutXlsx -WorksheetName "UnifiedAuditLog"    -AutoSize -FreezeTopRow -BoldTopRow
-$MessageTrace10    | Export-Excel -Path $OutXlsx -WorksheetName "MessageTrace_10Days" -AutoSize -FreezeTopRow -BoldTopRow
+Export-XlsxWorkbook -Path $OutXlsx -Worksheets $worksheets
 
 Write-Host "Done. Workbook created: $OutXlsx" -ForegroundColor Green
-
-# -----------------------------
-# CLEANUP
-# -----------------------------
-Disconnect-ExchangeOnline -Confirm:$false | Out-Null
-Disconnect-MgGraph | Out-Null
+}
+finally {
+  # -----------------------------
+  # CLEANUP
+  # -----------------------------
+  Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
+  Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
+}

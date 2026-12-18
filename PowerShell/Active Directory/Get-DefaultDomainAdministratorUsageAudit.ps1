@@ -18,7 +18,7 @@ Query every domain in the current forest. If omitted, only the current domain is
 Audit every domain controller in scope. If omitted, only the local domain controller is audited.
 
 .PARAMETER OutputPath
-Path to the Excel workbook to create. A timestamped .xlsx file is created by default. If ImportExcel is not available, the script falls back to a timestamped folder of CSV files.
+Folder to write the CSV report files to. A timestamped folder in the current directory is created by default.
 
 .PARAMETER SkipConfigurationChecks
 Skip scheduled task and service dependency checks on domain controllers.
@@ -41,7 +41,7 @@ param(
 
     [switch]$AllDomainControllers,
 
-    [string]$OutputPath = (Join-Path -Path (Get-Location) -ChildPath ((Get-Date).ToString("yyyyMMdd_HHmmss") + '_DomainAdministratorUsageAudit.xlsx')),
+    [string]$OutputPath = (Join-Path -Path (Get-Location) -ChildPath ((Get-Date).ToString("yyyyMMdd_HHmmss") + '_DomainAdministratorUsageAudit')),
 
     [switch]$SkipConfigurationChecks
 )
@@ -56,15 +56,6 @@ function Assert-ActiveDirectoryModule {
     Import-Module ActiveDirectory -ErrorAction Stop
 }
 
-function Initialize-ExportMode {
-    if (-not (Get-Module -ListAvailable -Name ImportExcel)) {
-        return $false
-    }
-
-    Import-Module ImportExcel -ErrorAction Stop
-    return $true
-}
-
 function Get-LocalComputerFqdn {
     $computerSystem = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
     if ([string]::IsNullOrWhiteSpace($computerSystem.Domain)) {
@@ -72,43 +63,6 @@ function Get-LocalComputerFqdn {
     }
 
     return ('{0}.{1}' -f $env:COMPUTERNAME, $computerSystem.Domain)
-}
-
-function Export-WorksheetData {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$Path,
-
-        [Parameter(Mandatory = $true)]
-        [string]$WorksheetName,
-
-        [Parameter(Mandatory = $true)]
-        [AllowNull()]
-        [object[]]$Rows
-    )
-
-    $worksheetRows = if ($Rows -and $Rows.Count -gt 0) {
-        $Rows
-    }
-    else {
-        @([PSCustomObject]@{
-            Status = 'No records found'
-        })
-    }
-
-    $exportParams = @{
-        Path          = $Path
-        WorksheetName = $WorksheetName
-        AutoSize      = $true
-        FreezeTopRow  = $true
-        BoldTopRow    = $true
-    }
-
-    if (Test-Path -Path $Path) {
-        $exportParams.Append = $true
-    }
-
-    $worksheetRows | Export-Excel @exportParams
 }
 
 function Get-EventFieldMap {
@@ -439,11 +393,6 @@ $domainsToAudit = if ($IncludeForestDomains) {
 Write-Verbose ("Discovered {0} domain(s) to audit: {1}" -f $domainsToAudit.Count, ($domainsToAudit -join ', '))
 $localComputerName = $env:COMPUTERNAME
 $localComputerFqdn = Get-LocalComputerFqdn
-$useExcelExport = Initialize-ExportMode
-
-if (-not $useExcelExport) {
-    Write-Warning 'ImportExcel is not installed. Falling back to CSV folder export.'
-}
 
 $administratorAccounts = [System.Collections.Generic.List[object]]::new()
 $domainControllers = [System.Collections.Generic.List[object]]::new()
@@ -603,69 +552,31 @@ $summary = foreach ($account in $administratorAccounts) {
     }
 }
 
-if (Test-Path -Path $OutputPath) {
-    Remove-Item -Path $OutputPath -Force
-}
+New-Item -Path $OutputPath -ItemType Directory -Force | Out-Null
 
-if ($useExcelExport) {
-    Export-WorksheetData -Path $OutputPath -WorksheetName 'Summary' -Rows @($summary)
-    Export-WorksheetData -Path $OutputPath -WorksheetName 'AdministratorAccounts' -Rows @($administratorAccounts)
-    Export-WorksheetData -Path $OutputPath -WorksheetName 'DomainControllers' -Rows @($domainControllers)
-    Export-WorksheetData -Path $OutputPath -WorksheetName 'SecurityEvents' -Rows @($securityEvents | Sort-Object TimeCreated)
-    Export-WorksheetData -Path $OutputPath -WorksheetName 'TaskDependencies' -Rows @($taskDependencies)
-    Export-WorksheetData -Path $OutputPath -WorksheetName 'ServiceDependencies' -Rows @($serviceDependencies)
-    Export-WorksheetData -Path $OutputPath -WorksheetName 'Failures' -Rows @($failures)
-}
-else {
-    $csvOutputPath = [System.IO.Path]::Combine(
-        [System.IO.Path]::GetDirectoryName($OutputPath),
-        [System.IO.Path]::GetFileNameWithoutExtension($OutputPath)
-    )
-
-    New-Item -Path $csvOutputPath -ItemType Directory -Force | Out-Null
-
-    $administratorAccounts | Export-Csv -Path (Join-Path $csvOutputPath 'administrator-accounts.csv') -NoTypeInformation -Encoding UTF8
-    $domainControllers | Export-Csv -Path (Join-Path $csvOutputPath 'domain-controllers.csv') -NoTypeInformation -Encoding UTF8
-    $securityEvents | Sort-Object TimeCreated | Export-Csv -Path (Join-Path $csvOutputPath 'administrator-security-events.csv') -NoTypeInformation -Encoding UTF8
-    $taskDependencies | Export-Csv -Path (Join-Path $csvOutputPath 'administrator-task-dependencies.csv') -NoTypeInformation -Encoding UTF8
-    $serviceDependencies | Export-Csv -Path (Join-Path $csvOutputPath 'administrator-service-dependencies.csv') -NoTypeInformation -Encoding UTF8
-    $failures | Export-Csv -Path (Join-Path $csvOutputPath 'audit-failures.csv') -NoTypeInformation -Encoding UTF8
-    $summary | Export-Csv -Path (Join-Path $csvOutputPath 'summary.csv') -NoTypeInformation -Encoding UTF8
-    $OutputPath = $csvOutputPath
-}
+$summary | Export-Csv -Path (Join-Path $OutputPath 'summary.csv') -NoTypeInformation -Encoding UTF8
+$administratorAccounts | Export-Csv -Path (Join-Path $OutputPath 'administrator-accounts.csv') -NoTypeInformation -Encoding UTF8
+$domainControllers | Export-Csv -Path (Join-Path $OutputPath 'domain-controllers.csv') -NoTypeInformation -Encoding UTF8
+$securityEvents | Sort-Object TimeCreated | Export-Csv -Path (Join-Path $OutputPath 'administrator-security-events.csv') -NoTypeInformation -Encoding UTF8
+$taskDependencies | Export-Csv -Path (Join-Path $OutputPath 'administrator-task-dependencies.csv') -NoTypeInformation -Encoding UTF8
+$serviceDependencies | Export-Csv -Path (Join-Path $OutputPath 'administrator-service-dependencies.csv') -NoTypeInformation -Encoding UTF8
+$failures | Export-Csv -Path (Join-Path $OutputPath 'audit-failures.csv') -NoTypeInformation -Encoding UTF8
 
 Write-Host ''
 Write-Host 'Built-in domain administrator audit summary' -ForegroundColor Cyan
 $summary | Format-Table -AutoSize
 
 Write-Host ''
-if ($useExcelExport) {
-    Write-Host "Output workbook: $OutputPath" -ForegroundColor Green
-}
-else {
-    Write-Host "Output folder: $OutputPath" -ForegroundColor Green
-}
+Write-Host "Output folder: $OutputPath" -ForegroundColor Green
 Write-Host ("Scope: {0}" -f $(if ($AllDomainControllers) { 'All domain controllers in scope' } else { "Local domain controller only ($localComputerFqdn)" })) -ForegroundColor Green
-if ($useExcelExport) {
-    Write-Host 'Worksheets:'
-    Write-Host '  Summary'
-    Write-Host '  AdministratorAccounts'
-    Write-Host '  DomainControllers'
-    Write-Host '  SecurityEvents'
-    Write-Host '  TaskDependencies'
-    Write-Host '  ServiceDependencies'
-    Write-Host '  Failures'
-}
-else {
-    Write-Host 'Files:'
-    Write-Host '  summary.csv'
-    Write-Host '  administrator-accounts.csv'
-    Write-Host '  domain-controllers.csv'
-    Write-Host '  administrator-security-events.csv'
-    Write-Host '  administrator-task-dependencies.csv'
-    Write-Host '  administrator-service-dependencies.csv'
-    Write-Host '  audit-failures.csv'
-}
+Write-Host 'Files:'
+Write-Host '  summary.csv'
+Write-Host '  administrator-accounts.csv'
+Write-Host '  domain-controllers.csv'
+Write-Host '  administrator-security-events.csv'
+Write-Host '  administrator-task-dependencies.csv'
+Write-Host '  administrator-service-dependencies.csv'
+Write-Host '  audit-failures.csv'
 
 Write-Host ''
 Write-Host 'Disablement checklist beyond domain controllers:' -ForegroundColor Yellow
