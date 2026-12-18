@@ -107,7 +107,6 @@ When you add, remove, rename, or change the parameters of a script, update [READ
 ## Git workflow
 
 - **Commit as you go.** Commit after each logical unit of work (a removal, a reorganization, a fix, a docs update) rather than one large commit at the end. Each commit should leave the scripts parseable.
-- **Pushing:** push (and merge, if working on a branch) only when the user asks. Pull requests are not required.
 - **Renames and moves:** use `git mv` so history follows the file.
 - **Commit messages:** imperative subject line, 72 characters or fewer (e.g. `Fix Export-UserLogonLogoffAudit event parsing`). Then a blank line and a bulleted body explaining what changed and why.
 - **Always add a co-author trailer.** Every commit made by or with an AI agent must end with a `Co-Authored-By` trailer that names the agent and model, after a blank line. For example:
