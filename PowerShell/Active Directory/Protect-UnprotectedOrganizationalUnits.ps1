@@ -23,6 +23,12 @@ Enable protection on all matching OUs without prompting.
 
 .EXAMPLE
 .\Protect-UnprotectedOrganizationalUnits.ps1 -AutoProtect
+
+.NOTES
+Requirements : ActiveDirectory module (RSAT or a domain controller). Rights to modify OU
+               objects (e.g. Domain Admins) when enabling protection.
+Writes       : Sets ProtectedFromAccidentalDeletion on matching OUs, only after confirmation
+               or when -AutoProtect is used. Read-only otherwise.
 #>
 [CmdletBinding()]
 param(

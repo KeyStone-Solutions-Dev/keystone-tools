@@ -77,6 +77,12 @@ tenant-exports/
 audit-output/
 inventory-output/
 
+# Script exports (CSV/XLSX/JSON reports can contain client data)
+*.csv
+*.xlsx
+*.xls
+*.json
+
 # -----------------------------
 # Keep intentional templates/examples
 # -----------------------------

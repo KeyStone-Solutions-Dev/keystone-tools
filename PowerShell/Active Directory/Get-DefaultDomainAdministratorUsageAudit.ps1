@@ -31,6 +31,12 @@ Skip scheduled task and service dependency checks on domain controllers.
 
 .EXAMPLE
 .\Get-DefaultDomainAdministratorUsageAudit.ps1 -AllDomainControllers
+
+.NOTES
+Requirements : ActiveDirectory module. Rights to read the Security log, services, and
+               scheduled tasks on each domain controller in scope (e.g. Domain Admins or
+               Event Log Readers plus remote management access).
+Writes       : Folder of CSV files at -OutputPath. Read-only otherwise.
 #>
 [CmdletBinding()]
 param(

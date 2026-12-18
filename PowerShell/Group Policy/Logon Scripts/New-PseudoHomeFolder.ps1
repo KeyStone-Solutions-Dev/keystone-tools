@@ -1,24 +1,38 @@
 <#
-Pseudo Home Folder Creation Script for Logon
+.SYNOPSIS
+Logon script that creates a per-user folder on a file share and grants the user Full Control.
 
-Purpose:
-- Automatically create a user-specific folder in a shared location when the user logs in.
-- Ensure the user has Full Control over their own folder and all contents, while retaining inherited permissions for admins and other accounts.
-- Emulates the behavior of a Windows home folder, but for a custom share.
+.DESCRIPTION
+Emulates a Windows home folder on a custom share. At logon, creates <RootPath>\<username> if
+it does not exist, then adds an explicit Full Control entry for the user that propagates to
+all subfolders and files. Inheritance is not broken and existing permissions are not removed,
+so admin access inherited from the root is retained.
 
-Requirements:
-- The root folder (e.g., \\Server0-1\Home) must have NTFS permissions:
-    - "List folder", "Create folder", "Read permissions" for Domain Users or Authenticated Users. (Under advanced permissions)
-- Place this script in SYSVOL and assign as a User Logon Script via Group Policy.
+Deploy as a User Logon Script via Group Policy (PowerShell Scripts tab), with the script
+stored in SYSVOL. Set the share path in the GPO "Script Parameters" field, for example:
+    -RootPath \\FS01\Home
 
-How it works:
-- Checks if the user's folder exists; if not, creates it.
-- Adds an explicit Full Control permission for the user, propagating to all files and subfolders.
-- Does NOT break inheritance or remove any existing permissions.
+The root folder needs these NTFS permissions for Domain Users or Authenticated Users
+(advanced permissions, "This folder only"): List folder, Create folders, Read permissions.
+
+.PARAMETER RootPath
+UNC path of the share root that holds the user folders.
+
+.EXAMPLE
+.\New-PseudoHomeFolder.ps1 -RootPath \\FS01\Home
+
+.NOTES
+Requirements : Runs in the user's context at logon; no elevation needed.
+Writes       : Creates one folder per user and adds one ACL entry for that user.
 #>
-# CONFIGURE BEFORE DEPLOYMENT: Update this path to match the actual file server share for this environment before placing in SYSVOL.
-$serverpath = "\\Server-01\Home"  # Root path for all user folders
-$folderPath = "$serverpath\$env:USERNAME"  # Path to the user's Home folder
+[CmdletBinding()]
+param(
+    # CONFIGURE BEFORE DEPLOYMENT: pass -RootPath in the GPO Script Parameters field, or change this default.
+    [ValidateNotNullOrEmpty()]
+    [string]$RootPath = "\\Server-01\Home"
+)
+
+$folderPath = "$RootPath\$env:USERNAME"  # Path to the user's Home folder
 $user = "$env:USERDOMAIN\$env:USERNAME"          # Current user's username
 
 # Check if the folder exists

@@ -2,6 +2,11 @@
 .SYNOPSIS
 Provides a richer ipconfig-style view with DNS details.
 
+.DESCRIPTION
+Shows each IP-enabled interface with its IPv4 address and prefix, gateway, DHCP state and
+server, DNS servers, connection-specific DNS suffix, and DNS suffix search list. Optionally
+includes IPv6 and emits JSON or CSV for scripting or ticket attachments.
+
 .PARAMETER InterfaceAlias
 Limit output to specific interface aliases (supports wildcards).
 
@@ -16,6 +21,19 @@ Emit CSV; requires an OutputPath or writes to console.
 
 .PARAMETER OutputPath
 Path to write JSON/CSV output.
+
+.EXAMPLE
+.\Get-NetworkConfiguration.ps1
+
+.EXAMPLE
+.\Get-NetworkConfiguration.ps1 -InterfaceAlias "Ethernet*" -IncludeIPv6
+
+.EXAMPLE
+.\Get-NetworkConfiguration.ps1 -AsCsv -OutputPath .\netconfig.csv
+
+.NOTES
+Requirements : Windows 8 / Server 2012 or later (NetTCPIP module). No elevation needed.
+Writes       : Optional JSON/CSV file at -OutputPath (CSV falls back to %TEMP%). Read-only otherwise.
 #>
 [CmdletBinding()]
 param(

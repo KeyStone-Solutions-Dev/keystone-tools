@@ -26,10 +26,17 @@
 .PARAMETER SkipGridView
     Suppress the Out-GridView window; console output is always produced.
 
+.EXAMPLE
+    .\Get-M365AdminRoleAssignments.ps1
+
+.EXAMPLE
+    .\Get-M365AdminRoleAssignments.ps1 -IncludeEligible -CsvPath .\contoso-admin-roles.csv -SkipGridView
+
 .NOTES
     Required modules : Microsoft.Graph (Authentication, Identity.Governance)
     Required scopes  : RoleManagement.Read.Directory, User.Read.All, Directory.Read.All
     Permission       : An account able to read directory role assignments (e.g. Global Reader).
+
 #>
 [CmdletBinding()]
 param(

@@ -29,6 +29,12 @@ JSON. If omitted, the script writes only the human-readable summary and optional
 
 .EXAMPLE
 .\Get-ADInventory.ps1 -PassThru
+
+.NOTES
+Requirements : ActiveDirectory module (RSAT or a domain controller). DnsServer and DhcpServer
+               modules are optional and used when present. Domain user rights are sufficient
+               for most data; DNS/DHCP queries may need delegated read access.
+Writes       : Optional JSON file at -OutputPath. Read-only otherwise.
 #>
 [CmdletBinding()]
 [OutputType([pscustomobject])]

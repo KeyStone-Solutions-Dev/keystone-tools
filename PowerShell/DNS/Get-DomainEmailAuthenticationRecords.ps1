@@ -1,6 +1,41 @@
+<#
+.SYNOPSIS
+Checks email authentication DNS records (MX, SPF, DKIM, DMARC, BIMI, MTA-STS, TLS-RPT) for one or more domains.
+
+.DESCRIPTION
+Resolves the public DNS records used for email delivery and authentication and reports which
+are present, with their values. Prints a summary table and per-domain details to the console,
+and optionally exports the full results to CSV.
+
+DKIM can only be checked for known selectors; pass -DkimSelectors to add selectors used by
+third-party senders.
+
+.PARAMETER Domains
+One or more domains to check. Accepts an array or a comma-delimited string. If omitted,
+PowerShell prompts for it.
+
+.PARAMETER CsvPath
+Optional path to export the full results to CSV.
+
+.PARAMETER DkimSelectors
+DKIM selectors to check. Defaults to selector1, selector2 (Microsoft 365) and google.
+
+.EXAMPLE
+.\Get-DomainEmailAuthenticationRecords.ps1 -Domains contoso.com
+
+.EXAMPLE
+.\Get-DomainEmailAuthenticationRecords.ps1 -Domains "contoso.com,fabrikam.com" -CsvPath .\email-auth.csv
+
+.EXAMPLE
+.\Get-DomainEmailAuthenticationRecords.ps1 -Domains contoso.com -DkimSelectors selector1,selector2,k1,s1
+
+.NOTES
+Requirements : Windows (Resolve-DnsName). No special rights; queries public DNS.
+Writes       : Optional CSV file at -CsvPath. Read-only otherwise.
+#>
 [CmdletBinding()]
 param(
-    [Parameter(HelpMessage = "Domain list. Supports comma-delimited input.")]
+    [Parameter(Mandatory = $true, HelpMessage = "Domain list. Supports comma-delimited input.")]
     [string[]]$Domains,
 
     [Parameter(HelpMessage = "Path to export CSV output.")]
@@ -12,11 +47,6 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-
-if (-not $Domains) {
-    $rawDomain = Read-Host 'Enter domain to check'
-    $Domains = @($rawDomain)
-}
 
 function Resolve-TxtRecord {
     param(

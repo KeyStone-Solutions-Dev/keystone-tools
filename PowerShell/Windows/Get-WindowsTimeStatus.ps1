@@ -1,8 +1,33 @@
+<#
+.SYNOPSIS
+Shows a quick summary of Windows Time (W32Time) configuration and sync task health.
 
-# === Windows Time Sync (Minimal) — single-block output with LastRunTime ===
+.DESCRIPTION
+Reports whether the machine syncs from NTP and which server it uses, the W32Time service
+status and start type, whether the built-in time synchronization scheduled tasks exist, and
+when they last ran. Flags the last run as stale when it is older than -StaleDays.
 
-# Configurable staleness threshold (days)
-$staleDays = 7
+Output is a single text block suitable for pasting into a ticket or RMM log.
+
+.PARAMETER StaleDays
+Age in days after which the last sync task run is flagged as stale. Defaults to 7.
+
+.EXAMPLE
+.\Get-WindowsTimeStatus.ps1
+
+.EXAMPLE
+.\Get-WindowsTimeStatus.ps1 -StaleDays 2
+
+.NOTES
+Requirements : Windows PowerShell 5.1 or PowerShell 7+. No elevation needed.
+Writes       : Nothing. Read-only.
+#>
+[CmdletBinding()]
+param(
+    [ValidateRange(1, 365)]
+    [int]$StaleDays = 7
+)
+
 
 # Collect registry/service info
 $w32 = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters' -ErrorAction SilentlyContinue

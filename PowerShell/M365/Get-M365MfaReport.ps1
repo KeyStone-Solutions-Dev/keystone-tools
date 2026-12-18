@@ -1,8 +1,51 @@
+<#
+.SYNOPSIS
+Reports MFA coverage for every member (non-guest) user in a Microsoft 365 tenant.
+
+.DESCRIPTION
+For each Entra ID member user, determines whether MFA is enforced by checking two sources:
+  - Recent sign-ins that required multifactor authentication (evidence MFA is happening)
+  - Enabled Conditional Access policies with an MFA grant control that target the user
+    directly, by group (transitive), or by directory role, minus exclusions
+
+Each user gets an MFAStatus of "Enforced (Recent Sign-In)", "Targeted by Conditional Access",
+or "No MFA Requirement Observed". Mailbox type and forwarding settings, sign-in block state,
+and license state are included for context. Results are exported to CSV and optionally shown
+in Out-GridView.
+
+Per-user MFA (legacy) and Security Defaults are not evaluated directly; users covered only by
+those show up via recent sign-in evidence.
+
+.PARAMETER SignInLookbackDays
+Number of days of sign-in logs to search for MFA evidence (1-90). Defaults to 30.
+
+.PARAMETER OutputPath
+Path of the CSV file to create. Defaults to a timestamped file in the current directory.
+
+.PARAMETER SkipGridView
+Suppress the Out-GridView window.
+
+.EXAMPLE
+.\Get-M365MfaReport.ps1
+
+.EXAMPLE
+.\Get-M365MfaReport.ps1 -SignInLookbackDays 14 -OutputPath .\contoso-mfa.csv -SkipGridView
+
+.NOTES
+Requirements : Microsoft.Graph (Authentication, Users, Groups, Identity.SignIns,
+               Identity.DirectoryManagement, Reports) and ExchangeOnlineManagement modules.
+               Graph scopes AuditLog.Read.All, Policy.Read.All, User.Read.All,
+               Group.Read.All, RoleManagement.Read.Directory. Sign-in logs require Entra ID P1.
+Writes       : CSV file at -OutputPath. Read-only against Microsoft 365.
+#>
 [CmdletBinding()]
 param(
     [Parameter()]
     [ValidateRange(1, 90)]
     [int]$SignInLookbackDays = 30,
+
+    [Parameter()]
+    [string]$OutputPath = (Join-Path -Path (Get-Location) -ChildPath ('MFAResults_{0}.csv' -f (Get-Date -Format 'yyyyMMdd_HHmm'))),
 
     [Parameter()]
     [switch]$SkipGridView
@@ -253,8 +296,7 @@ try {
         })
     }
 
-    $outRoot = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
-    $outFile = Join-Path -Path $outRoot -ChildPath "MFAResults.csv"
+    $outFile = $OutputPath
 
     $report | Sort-Object Name | Export-Csv -NoTypeInformation -Encoding UTF8 -Path $outFile
 

@@ -1,4 +1,40 @@
-# List GP drive mappings, folder redirection, and roaming profile settings
+<#
+.SYNOPSIS
+Lists drive mappings, folder redirection, and roaming profile paths configured in Group Policy.
+
+.DESCRIPTION
+Generates an XML report for every GPO in the domain and extracts the network locations users
+depend on: Group Policy Preferences drive maps, folder redirection targets, and roaming profile
+paths. Output includes each GPO's link count and enabled state so unlinked or disabled policies
+can be identified. Useful for discovery before file server or SharePoint migrations.
+
+.PARAMETER PassThru
+Return the parsed drive mapping, folder redirection, and roaming profile objects instead of
+the formatted text report.
+
+.EXAMPLE
+.\Get-GpoNetworkLocations.ps1
+
+.EXAMPLE
+.\Get-GpoNetworkLocations.ps1 -PassThru | Export-Csv .\gpo-network-locations.csv -NoTypeInformation
+
+.NOTES
+Requirements : GroupPolicy module (RSAT or a domain controller). Domain user rights are
+               sufficient to read GPOs.
+Writes       : Nothing. Read-only.
+#>
+[CmdletBinding()]
+param(
+    [switch]$PassThru
+)
+
+$ErrorActionPreference = 'Stop'
+
+if (-not (Get-Module -ListAvailable -Name GroupPolicy)) {
+    throw 'The GroupPolicy module is required. Run this on a domain controller or a system with RSAT installed.'
+}
+Import-Module GroupPolicy
+
 $Reports = Get-GPO -All | Get-GPOReport -ReportType Xml
 
 $DriveMappings = @()
@@ -178,6 +214,13 @@ foreach ($Item in $FolderRedirections) {
     if ($IsFollowParent -and $DocumentTargetsByGpo.ContainsKey($Item.GPO)) {
         $Item.Target = $DocumentTargetsByGpo[$Item.GPO]
     }
+}
+
+if ($PassThru) {
+    $DriveMappings | ForEach-Object { $_ | Add-Member -NotePropertyName Type -NotePropertyValue 'DriveMapping' -PassThru }
+    $FolderRedirections | ForEach-Object { $_ | Add-Member -NotePropertyName Type -NotePropertyValue 'FolderRedirection' -PassThru }
+    $RoamingProfiles | ForEach-Object { $_ | Add-Member -NotePropertyName Type -NotePropertyValue 'RoamingProfile' -PassThru }
+    return
 }
 
 Add-SectionOutput -Title "Mapped Drives" -Data $DriveMappings -Columns @("GPO","LinkCount","Enabled","DriveLetter","Label","Path") -EmptyMessage "No drive mappings found in any GPO."
