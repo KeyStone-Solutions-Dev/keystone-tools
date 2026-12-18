@@ -4,9 +4,11 @@ This repository contains KeyStone Solutions internal tooling. The PowerShell uti
 
 ## PowerShell
 
-Every script has comment-based help. Run `Get-Help .\<script>.ps1 -Full` for parameters, examples, required modules and permissions, and what the script writes. Exports default to a timestamped file in the current directory. CSV, XLSX and JSON files are git-ignored so client data is never committed.
+Every script has comment-based help. Run `Get-Help .\<script>.ps1 -Full` for parameters, examples, required modules and permissions, and what the script writes. Exports default to a timestamped file in the current directory; run scripts from a working folder outside this repo.
 
-Scripts use only Microsoft-published modules (ActiveDirectory, GroupPolicy, ExchangeOnlineManagement, Microsoft.Graph). None of them install modules automatically; if a module is missing, the script stops and tells you what to install.
+Required modules are Microsoft-published (RSAT ActiveDirectory/GroupPolicy, ExchangeOnlineManagement, Microsoft.Graph). Scripts don't install modules; if one is missing, the script stops and tells you what to install.
+
+Contributing: script standards, approved dependencies, security rules, and the commit workflow are in [AGENTS.md](AGENTS.md).
 
 **Active Directory** — [PowerShell/Active Directory/](PowerShell/Active%20Directory/)
 - Get-ADInventory.ps1: Collect AD domain inventory for `AD Full Name`, `AD Short Name`, `AD Servers`, `DNS Servers`, `DHCP Servers`, `AD Level`, `Primary Domain Controller`, `Global Catalog Server(s)`, `Domain Admins`, `Schema Master`, and `Read Only Domain Controllers`. Console output and JSON export are both minimal: hostnames only for server lists and `Display Name [username]` for domain admins. The script is read-only unless `-OutputPath` is used to export JSON. Use `-PassThru` to return the same minimal object and `-Interactive` to confirm DNS/DHCP server selections with `Out-GridView`. (Formerly `Collect-ADInventory.ps1`.)
@@ -30,7 +32,7 @@ Logon Scripts — [PowerShell/Group Policy/Logon Scripts/](PowerShell/Group%20Po
 - Get-M365MfaReport.ps1: Report MFA coverage for every member user from recent MFA sign-ins and Conditional Access policy targeting (users, groups, roles), with mailbox forwarding and license context. Use `-SignInLookbackDays` (default 30), `-OutputPath`, and `-SkipGridView`.
 
 **Windows** — [PowerShell/Windows/](PowerShell/Windows/)
-- Export-UserLogonLogoffAudit.ps1: Export a user's logon (4624), logoff (4634), and user-initiated logoff (4647) events from the Security log of one or more computers to CSV, including logon type, logon ID, source IP, and workstation. Use `-UserName` (required), `-StartDate`/`-EndDate` (default last 7 days), `-ComputerName`, `-OutputPath`, `-IncludeMessage`, and `-PassThru`. Requires elevation for the local log. (Moved from Active Directory.)
+- Export-UserLogonLogoffAudit.ps1: Export a user's logon (4624), logoff (4634), and user-initiated logoff (4647) events from the Security log of one or more computers to CSV, including logon type, logon ID, source IP, and workstation. Use `-UserName` (required), `-StartDate`/`-EndDate` (default last 7 days), `-ComputerName`, `-OutputPath`, `-IncludeMessage`, and `-PassThru`. Requires elevation for the local log.
 - Get-NetworkConfiguration.ps1: Enhanced ipconfig-style output including DNS, gateways, and optional JSON/CSV export. Supports `-InterfaceAlias`, `-IncludeIPv6`, `-AsJson`, `-AsCsv`, `-OutputPath`.
 - Get-WindowsTimeStatus.ps1: Quick check for Windows time service/NTP configuration, scheduled sync tasks, and last run status. Use `-StaleDays` (default 7) to set the staleness threshold.
 
