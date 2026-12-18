@@ -19,16 +19,16 @@ Returns the same minimal inventory object that is shown in the console and writt
 JSON. If omitted, the script writes only the human-readable summary and optional JSON export.
 
 .EXAMPLE
-.\Collect-ADInventory.ps1
+.\Get-ADInventory.ps1
 
 .EXAMPLE
-.\Collect-ADInventory.ps1 -Interactive
+.\Get-ADInventory.ps1 -Interactive
 
 .EXAMPLE
-.\Collect-ADInventory.ps1 -OutputPath .\ad-inventory.json
+.\Get-ADInventory.ps1 -OutputPath .\ad-inventory.json
 
 .EXAMPLE
-.\Collect-ADInventory.ps1 -PassThru
+.\Get-ADInventory.ps1 -PassThru
 #>
 [CmdletBinding()]
 [OutputType([pscustomobject])]
