@@ -76,7 +76,7 @@ KeyStone maintains SOC 2 Type 2. Treat every script as something an auditor may 
 
 - **No secrets or client identifiers in code:** no passwords, tokens, client secrets, tenant IDs, real client domains, or client server names. Use `contoso.com`, `\\Server-01\Share` and similar placeholders in examples.
 - **Least privilege:** request only the Graph scopes and roles the script needs, and list them in `.NOTES`.
-- **Never commit output.** `PowerShell/.gitignore` ignores `*.csv`, `*.xlsx`, `*.xls` and `*.json`. If you need a sample file, name it `*.example.csv` / `*.sample.json`. Do not weaken these rules.
+- **Never commit output.** `PowerShell/.gitignore` ignores script exports (`*.csv`, `*.xlsx`, `*.xls`, `*.json`, `*.evtx`, `*.zip`). The root `.gitignore` covers secrets, certificates, `.env` files, and OS/editor noise repo-wide. If you need a sample file, name it `*.example.csv` / `*.sample.json`. Do not weaken these rules.
 - **Credentials:** prompt with `Get-Credential` or use interactive module sign-in. Never accept passwords as plain-string parameters.
 - **Write operations** must log what they changed (see `Reset-ComputerTrustRelationship.ps1`, which logs to `-LogPath`) or require explicit confirmation.
 

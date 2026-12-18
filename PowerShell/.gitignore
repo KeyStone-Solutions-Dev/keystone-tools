@@ -1,87 +1,34 @@
-# -----------------------------
-# OS / file explorer artifacts
-# -----------------------------
-.DS_Store
-Thumbs.db
-Desktop.ini
-$RECYCLE.BIN/
-ehthumbs.db
+# PowerShell-specific ignore rules.
+# General rules (secrets, OS/editor files, logs) live in the repo-root .gitignore.
 
 # -----------------------------
-# Editor / IDE
+# PowerShell session artifacts
 # -----------------------------
-.vscode/
-.idea/
-*.code-workspace
-*.suo
-*.user
-*.userosscache
-*.sln.docstates
-*.swp
-*.swo
-*~
-
-# -----------------------------
-# PowerShell / scripting caches
-# -----------------------------
-*.ps1xml
 *.clixml
 *.history
 PSReadLine_history.txt
+PowerShell_transcript.*.txt
 
 # -----------------------------
-# Logs / output / temp
+# Script exports — these can contain client data and must never be committed
 # -----------------------------
-*.log
-*.tmp
-*.temp
-*.bak
-*.old
-*.orig
-*.cache
-logs/
-temp/
-tmp/
+*.csv
+*.xlsx
+*.xls
+*.json
+*.evtx
+*.zip
+
+# Common output / dump folders
 out/
 output/
 reports/
 exports/
-
-# -----------------------------
-# Secrets / credentials / certs
-# Keep examples tracked with *.example.* or *.sample.*
-# -----------------------------
-.env
-.env.*
-*.secret
-*.secrets
-*.key
-*.pfx
-*.p12
-*.pem
-*.cer
-*.crt
-*.csr
-*.jwk
-credentials.json
-secrets.json
-token.json
-auth.json
-
-# -----------------------------
-# Local data dumps often produced by MSP tooling
-# -----------------------------
 data/
 dumps/
 tenant-exports/
 audit-output/
 inventory-output/
-
-# Script exports (CSV/XLSX/JSON reports can contain client data)
-*.csv
-*.xlsx
-*.xls
-*.json
 
 # -----------------------------
 # Keep intentional templates/examples

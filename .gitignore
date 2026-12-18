@@ -1,0 +1,92 @@
+# Repo-wide ignore rules.
+# Output/data rules specific to the PowerShell scripts live in PowerShell/.gitignore.
+
+# -----------------------------
+# Secrets / credentials / certificates
+# Keep templates tracked as *.example / *.sample
+# -----------------------------
+.env
+.env.*
+!.env.example
+!.env.sample
+*.secret
+*.secrets
+*.key
+*.pem
+*.pfx
+*.p12
+*.cer
+*.crt
+*.csr
+*.jwk
+*.kdbx
+*.publishsettings
+*.rdp
+credentials.json
+secrets.json
+token.json
+auth.json
+client_secret*.json
+
+# -----------------------------
+# AI agent local settings (personal, may contain allowlists/tokens)
+# -----------------------------
+.claude/settings.local.json
+CLAUDE.local.md
+
+# -----------------------------
+# OS / file explorer / OneDrive
+# -----------------------------
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+desktop.ini
+$RECYCLE.BIN/
+*.lnk
+.~lock.*
+
+# Office lock/temp files (created when a report is open in Excel/Word)
+~$*
+
+# -----------------------------
+# Editors / IDEs
+# -----------------------------
+.vscode/
+.idea/
+*.code-workspace
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.swp
+*.swo
+*~
+
+# -----------------------------
+# Logs / temp / backups
+# -----------------------------
+*.log
+*.tmp
+*.temp
+*.bak
+*.old
+*.orig
+*.cache
+logs/
+tmp/
+temp/
+
+# -----------------------------
+# Language tooling (in case non-PowerShell tools are added)
+# -----------------------------
+node_modules/
+.npm/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+dist/
+build/
+coverage/
